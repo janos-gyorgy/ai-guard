@@ -1,0 +1,70 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-guard
+  namespace: ai-guard   # change to your namespace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-guard
+  template:
+    metadata:
+      labels:
+        app: ai-guard
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: ai-guard
+          image: ghcr.io/janos-gyorgy/ai-guard:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: LLAMA_BASE_URL
+              value: http://llama-server.<your-inference-namespace>.svc:8080/v1
+            - name: UPSTREAM_BASE_URL
+              value: https://integrate.api.nvidia.com/v1
+            - name: UPSTREAM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ai-guard-secrets
+                  key: UPSTREAM_API_KEY
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-guard
+  namespace: ai-guard
+spec:
+  selector:
+    app: ai-guard
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ai-guard-secrets
+  namespace: ai-guard
+type: Opaque
+stringData:
+  UPSTREAM_API_KEY: "your-nvidia-api-key-here"
