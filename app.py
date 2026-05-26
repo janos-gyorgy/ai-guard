@@ -20,6 +20,8 @@ app = FastAPI(title="ai-guard")
 LLAMA_BASE = os.environ["LLAMA_BASE_URL"]        # local inference server
 UPSTREAM_BASE = os.environ["UPSTREAM_BASE_URL"]  # NVIDIA NIM or any OpenAI-compatible API
 UPSTREAM_API_KEY = os.environ["UPSTREAM_API_KEY"]
+UPSTREAM_MODEL = os.environ.get("UPSTREAM_MODEL", "meta/llama-3.3-70b-instruct")
+MODEL_ID = "guardrail-nim-70b"
 
 CLASSIFIER_PROMPT = """You are a data security classifier. Check if the text below contains sensitive information:
 passwords, API keys, tokens, credentials, personal identifiable information (names, emails, phone numbers, SSNs, addresses), financial data (card numbers, bank accounts), or private keys.
@@ -111,6 +113,8 @@ async def proxy_chat(request: Request):
         "Content-Type": "application/json",
     }
 
+    body["model"] = UPSTREAM_MODEL
+
     if body.get("stream", False):
         async def stream_upstream():
             async with httpx.AsyncClient(timeout=300) as client:
@@ -136,13 +140,9 @@ async def proxy_chat(request: Request):
 
 @app.get("/v1/models")
 async def proxy_models():
-    """Forward model list from upstream so Open WebUI can populate the picker."""
-    async with httpx.AsyncClient(timeout=30) as client:
-        resp = await client.get(
-            f"{UPSTREAM_BASE}/models",
-            headers={"Authorization": f"Bearer {UPSTREAM_API_KEY}"},
-        )
-    return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    return JSONResponse({"object": "list", "data": [
+        {"id": MODEL_ID, "object": "model", "created": 1, "owned_by": "ai-guard"}
+    ]})
 
 
 @app.get("/health")
